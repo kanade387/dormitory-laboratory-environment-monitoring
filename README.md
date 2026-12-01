@@ -4,8 +4,8 @@
 
 ## 版本与更新记录
 
-- **v0.1.1 · 2026-12-01（已更新到 `main`，Release 待发布）**：[PR #13](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/pull/13) 修复告警入库失败后持续异常无法补报的问题。只有告警成功入库后才会启用去重，数据库恢复后同一异常可以补报。告警已入库但通知状态更新失败时会记录错误，避免创建重复记录。新增两项回归测试，Windows 上共 14 项自动测试通过。
-- **[v0.1.0](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/releases/tag/v0.1.0)**：首个可运行版本，包含模拟采集、规则告警、SQLite 存储和两个演示页面。
+- **v0.1.1 · 2026-12-01**：[PR #13](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/pull/13) 修复告警入库失败后持续异常无法补报的问题。只有告警成功入库后才会启用去重，数据库恢复后同一异常可以补报。告警已入库但通知状态更新失败时会记录错误，避免创建重复记录。新增两项回归测试，Windows 上共 14 项自动测试通过。
+- **v0.1.0**：首个可运行版本，包含模拟采集、规则告警、SQLite 存储和两个演示页面。
 
 ## 下载和启动
 
