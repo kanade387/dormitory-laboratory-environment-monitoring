@@ -18,8 +18,7 @@ export function createCollector(store, rules, dispatch) {
   function collect(room, scenario, now) {
     const reading = sample(room, scenario, now);
     store.saveReading(reading);
-    const alert = rules.evaluate(reading);
-    if (alert) dispatch(alert);
+    rules.evaluate(reading, dispatch);
   }
 
   return {

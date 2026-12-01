@@ -13,7 +13,7 @@ export function createRules(overrides = {}) {
   const activeByRoom = new Map();
 
   return {
-    evaluate(reading) {
+    evaluate(reading, onAlert) {
       const reasons = [];
       if (reading.smoke) reasons.push('smoke');
       if (reading.temperatureC >= hot) reasons.push('high_temperature');
@@ -29,8 +29,11 @@ export function createRules(overrides = {}) {
       // A room can report a changed set of reasons before it returns to normal.
       const signature = reasons.join(',');
       if (activeByRoom.get(reading.room) === signature) return null;
+      const alert = { room: reading.room, triggeredAt: reading.sampledAt, reasons };
+      // Dispatch inserts the alert synchronously and throws if it cannot be saved.
+      onAlert?.(alert);
       activeByRoom.set(reading.room, signature);
-      return { room: reading.room, triggeredAt: reading.sampledAt, reasons };
+      return alert;
     },
   };
 }

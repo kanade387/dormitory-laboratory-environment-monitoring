@@ -41,21 +41,29 @@ export function createEmailNotifier({ apiKey, from, to, send = fetch }) {
 }
 
 export function createDispatcher(store, notify) {
+  function recordStatus(id, status) {
+    try {
+      store.finishAlert(id, status, 'simulated');
+    } catch {
+      // The alert already exists. A failed status update must not trigger a second insert.
+      console.error('无法保存告警通知结果，告警编号：' + id);
+    }
+  }
+
   return function dispatch(alert) {
     const id = store.saveAlert(alert);
     if (!notify) {
-      store.finishAlert(id, 'simulated', 'simulated');
+      recordStatus(id, 'simulated');
       return;
     }
 
-    store.finishAlert(id, 'pending', 'simulated');
+    recordStatus(id, 'pending');
     // Sampling and the scenario API continue while the external request runs.
     return Promise.resolve()
       .then(() => notify({ ...alert, id }))
       .then(
-        () => store.finishAlert(id, 'sent', 'simulated'),
-        () => store.finishAlert(id, 'failed', 'simulated'),
-      )
-      .catch(() => console.error('无法保存告警通知结果，告警编号：' + id));
+        () => recordStatus(id, 'sent'),
+        () => recordStatus(id, 'failed'),
+      );
   };
 }
