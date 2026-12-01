@@ -4,12 +4,12 @@
 
 ## 版本与更新记录
 
-- **已发布版本**：[v0.1.0](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/releases/tag/v0.1.0)，首个可运行版本。
-- **`main`（修复已合并，尚未发布新版本）**：[PR #13](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/pull/13) 修复了告警入库失败后同一异常被去重、无法补报的问题。现在只有告警成功入库后才会启用去重。若告警已入库但通知状态更新失败，系统会记录错误并避免重复创建告警。合并后在 Windows 上运行了 14 项自动测试，全部通过。
+- **[v0.1.1](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/releases/tag/v0.1.1) · 2026-12-01**：[PR #13](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/pull/13) 修复告警入库失败后持续异常无法补报的问题。只有告警成功入库后才会启用去重，数据库恢复后同一异常可以补报。告警已入库但通知状态更新失败时会记录错误，避免创建重复记录。新增两项回归测试，Windows 上共 14 项自动测试通过。
+- **[v0.1.0](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/releases/tag/v0.1.0)**：首个可运行版本，包含模拟采集、规则告警、SQLite 存储和两个演示页面。
 
 ## 下载和启动
 
-1. 要使用最新修复，请从 GitHub 克隆 `main`，或在 [main 分支](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/tree/main) 选择 **Code → Download ZIP**。如需首版快照，可从 v0.1.0 发布页下载源码。解压后进入包含 `package.json` 的目录。
+1. 从 [v0.1.1 发布页](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/releases/tag/v0.1.1) 下载源码并解压，或克隆 GitHub 仓库的 `main` 分支。进入包含 `package.json` 的目录。
 2. 确认 `node --version` 返回 **v24 或更高版本**。项目使用 Node.js 自带的 HTTP、Fetch 和 SQLite，无需安装第三方依赖。
 3. 运行 `npm start`。Windows PowerShell 若拦截 `npm.ps1`，可使用 `npm.cmd start`。
 4. 打开 [实时监控](http://127.0.0.1:3000/) 或 [告警记录](http://127.0.0.1:3000/alerts)。默认只监听本机。若 3000 端口已占用，可在 PowerShell 中运行 `$env:PORT = '3001'` 后重新启动，并打开对应端口。
@@ -159,7 +159,7 @@ npm test
 npm run test:integration
 ```
 
-首版验收时 12 项自动测试全部通过。`main` 合入告警修复后新增 2 项回归测试，14 项全部通过。集成测试使用临时 SQLite 数据库，直接调用应用路由，覆盖初始化、重复导入、房间隔离、场景切换、告警入库、历史查询、去重和恢复后重报。浏览器内的实际点击流程以及真实邮件收件，可按上面的步骤分别验收。
+首版验收时 12 项自动测试全部通过。v0.1.1新增 2 项回归测试，14 项全部通过。集成测试使用临时 SQLite 数据库，直接调用应用路由，覆盖初始化、重复导入、房间隔离、场景切换、告警入库、历史查询、去重和恢复后重报。浏览器内的实际点击流程以及真实邮件收件，可按上面的步骤分别验收。
 
 ## 三层结构与六个工作包
 
