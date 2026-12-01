@@ -9,7 +9,7 @@
 
 ## 下载和启动
 
-1. 从 [main 分支](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/tree/main) 选择 **Code → Download ZIP**，或克隆仓库。要取得通过测试的 v0.1.1 快照，可 [下载此提交的 ZIP](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/archive/cc179c27dcd07c774b55f2ad2fd2fe5f6d9bf46d.zip)。解压后进入包含 `package.json` 的目录。
+1. 从 [main 分支](https://github.com/kanade387/dormitory-laboratory-environment-monitoring/tree/main) 选择 **Code → Download ZIP**，或克隆仓库。解压后进入包含 `package.json` 的目录。
 2. 确认 `node --version` 返回 **v24 或更高版本**。项目使用 Node.js 自带的 HTTP、Fetch 和 SQLite，无需安装第三方依赖。
 3. 运行 `npm start`。Windows PowerShell 若拦截 `npm.ps1`，可使用 `npm.cmd start`。
 4. 打开 [实时监控](http://127.0.0.1:3000/) 或 [告警记录](http://127.0.0.1:3000/alerts)。默认只监听本机。若 3000 端口已占用，可在 PowerShell 中运行 `$env:PORT = '3001'` 后重新启动，并打开对应端口。
