@@ -1,62 +1,194 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102b36">
 <title>告警记录 · 环境卫士</title>
 <style>
-body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; font: 16px system-ui; color: #183647; background: #f4f8fa; }
-nav { display: flex; gap: 1rem; }
-table { width: 100%; border-collapse: collapse; background: white; }
-th, td { text-align: left; padding: .65rem; border-bottom: 1px solid #dce5eb; }
+:root { color-scheme: light; font: 16px/1.55 "Microsoft YaHei", system-ui, sans-serif; color: #102b36; background: #edf3f2; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+header { background: #102b36; color: #fff; }
+header .shell, .toolbar, .detail-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+header .shell { padding-block: 1rem; }
+.brand { font-weight: 750; letter-spacing: .08em; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+nav a { color: #d5e6e5; padding: .45rem .8rem; border-radius: .5rem; text-decoration: none; }
+nav a[aria-current], nav a:hover { background: #244650; color: white; }
+main { padding-block: 2rem 3rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.8rem, 6vw, 2.65rem); }
+h2 { font-size: 1.25rem; }
+.panel { margin-top: 1.25rem; padding: 1.15rem; border: 1px solid #cbdad8; border-radius: .85rem; background: #fff; }
+label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 650; }
+select, button { min-height: 2.75rem; padding: .5rem .8rem; font: inherit; border-radius: .5rem; border: 1px solid #9eb7b4; color: #174c43; background: #fff; }
+button { cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #368e7b; outline-offset: 3px; }
+#status { margin: .75rem 0; color: #465f66; }
+#status.error { color: #a32726; }
 .scroll { overflow-x: auto; }
+table { width: 100%; min-width: 680px; border-collapse: collapse; }
+th, td { text-align: left; padding: .7rem; border-bottom: 1px solid #dce8e6; vertical-align: middle; }
+thead { background: #f0f5f4; }
+.badge { display: inline-block; border-radius: 1rem; padding: .15rem .55rem; background: #eef2f3; color: #36525a; white-space: nowrap; }
+.badge[data-state="sent"] { background: #e2f2ed; color: #126252; }
+.badge[data-state="failed"] { background: #fce8e5; color: #9d2827; }
+dialog { width: min(32rem, calc(100% - 2rem)); padding: 1.25rem; border: 1px solid #cbdad8; border-radius: .85rem; color: inherit; }
+dialog::backdrop { background: rgb(16 43 54 / 55%); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .65rem 1rem; }
+dt { color: #465f66; }
+dd { margin: 0; overflow-wrap: anywhere; }
 </style>
-<nav><a href="/">实时监控</a><a href="/alerts">告警记录</a></nav>
-<h1>告警记录</h1>
-<label>监测点 <select id="room"><option value="">全部</option><option value="dorm-101">宿舍 101</option><option value="lab-201">实验室 201</option></select></label>
-<button id="refresh">刷新</button>
-<div class="scroll"><table><thead><tr><th>监测点</th><th>触发时间</th><th>原因</th><th>通知结果</th><th>联动结果</th></tr></thead><tbody id="items"></tbody></table></div>
-<p id="status" role="status"></p>
+</head>
+<body>
+<header><div class="shell">
+  <span class="brand">环境卫士</span>
+  <nav aria-label="主导航"><a href="/">实时监控</a><a href="/alerts" aria-current="page">告警记录</a></nav>
+</div></header>
+<main class="shell">
+  <h1>告警记录</h1>
+  <section class="panel" aria-label="告警列表">
+    <div class="toolbar">
+      <label>监测点
+        <select id="room">
+          <option value="">全部监测点</option>
+          <option value="dorm-101">宿舍 101</option>
+          <option value="lab-201">实验室 201</option>
+        </select>
+      </label>
+      <button id="refresh" type="button">刷新记录</button>
+    </div>
+    <p id="status" role="status">正在读取告警记录…</p>
+    <div id="results" class="scroll" role="region" aria-label="告警记录表格" tabindex="0" hidden>
+      <table>
+        <thead><tr><th scope="col">监测点</th><th scope="col">触发时间</th><th scope="col">告警原因</th><th scope="col">通知结果</th><th scope="col">详情</th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="detail-heading">
+    <h2 id="detail-title">告警详情</h2>
+    <form method="dialog"><button autofocus>关闭</button></form>
+  </div>
+  <dl id="fields"></dl>
+</dialog>
 <script type="module">
-const status = document.querySelector('#status');
-const items = document.querySelector('#items');
-
-function render(rows) {
-  items.replaceChildren();
-  for (const values of rows) {
-    const row = items.insertRow();
-    for (const value of values) row.insertCell().textContent = value;
-  }
-}
-
-async function request(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) throw new Error('请求失败');
-  return response.json();
-}
 const room = document.querySelector('#room');
-const reasons = { smoke: '检测到烟雾', high_temperature: '高温', heat_and_humidity: '高温高湿' };
-const states = { pending: '待处理', simulated: '已模拟', sent: '已发送', failed: '失败' };
+const refreshButton = document.querySelector('#refresh');
+const status = document.querySelector('#status');
+const results = document.querySelector('#results');
+const items = document.querySelector('#items');
+const detail = document.querySelector('#detail');
+const fields = document.querySelector('#fields');
+const rooms = new Map([['dorm-101', '宿舍 101'], ['lab-201', '实验室 201']]);
+const reasons = new Map([
+  ['smoke', '检测到烟雾'], ['high_temperature', '高温'], ['heat_and_humidity', '高温高湿'],
+]);
+const notificationStates = new Map([
+  ['pending', '待处理'], ['simulated', '已模拟'], ['sent', '已发送'], ['failed', '发送失败'],
+]);
+const actionStates = new Map([
+  ['pending', '待处理'], ['simulated', '已模拟'], ['failed', '联动失败'],
+]);
+const clock = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium', hour12: false });
+let currentRequest;
+
+function label(labels, key) {
+  return labels.get(key) ?? (key || '—');
+}
+
+function reasonText(alert) {
+  return alert.reasons.map(reason => label(reasons, reason)).join('、') || '—';
+}
+
+function showDetails(alert, time) {
+  fields.replaceChildren();
+  for (const [name, value] of [
+    ['告警编号', alert.id],
+    ['监测点', label(rooms, alert.room)],
+    ['触发时间', time],
+    ['告警原因', reasonText(alert)],
+    ['通知结果', label(notificationStates, alert.notificationStatus)],
+    ['联动结果', label(actionStates, alert.actionStatus)],
+  ]) {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = name;
+    description.textContent = value;
+    fields.append(term, description);
+  }
+  detail.showModal();
+}
+
+function render(alerts) {
+  const rows = alerts.map(alert => {
+    const row = document.createElement('tr');
+    const time = clock.format(new Date(alert.triggeredAt));
+    row.insertCell().textContent = label(rooms, alert.room);
+    const timestamp = document.createElement('time');
+    timestamp.dateTime = alert.triggeredAt;
+    timestamp.textContent = time;
+    row.insertCell().append(timestamp);
+    row.insertCell().textContent = reasonText(alert);
+
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.dataset.state = alert.notificationStatus;
+    badge.textContent = label(notificationStates, alert.notificationStatus);
+    row.insertCell().append(badge);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '查看';
+    button.setAttribute('aria-label', '查看告警 ' + alert.id + ' 的详情');
+    button.addEventListener('click', () => showDetails(alert, time));
+    row.insertCell().append(button);
+    return row;
+  });
+  items.replaceChildren(...rows);
+  results.hidden = !rows.length;
+}
 
 async function refresh() {
+  currentRequest?.abort();
+  const request = new AbortController();
+  currentRequest = request;
   const selected = room.value;
+  results.hidden = true;
+  refreshButton.disabled = true;
+  status.classList.remove('error');
+  status.textContent = '正在读取告警记录…';
+
   try {
     const query = selected ? '?' + new URLSearchParams({ room: selected }) : '';
-    const { items: alerts } = await request('/api/alerts' + query);
-    if (selected !== room.value) return;
-    render(alerts.map(alert => [
-      alert.room, new Date(alert.triggeredAt).toLocaleString(),
-      alert.reasons.map(reason => reasons[reason] ?? reason).join('、'),
-      states[alert.notificationStatus] ?? alert.notificationStatus,
-      states[alert.actionStatus] ?? alert.actionStatus,
-    ]));
-    status.textContent = alerts.length ? '' : '暂无告警';
+    const response = await fetch('/api/alerts' + query, {
+      cache: 'no-store', signal: AbortSignal.any([request.signal, AbortSignal.timeout(7000)]),
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const { items: alerts } = await response.json();
+    if (currentRequest !== request) return;
+    render(alerts);
+    status.textContent = alerts.length ? '显示最近 ' + alerts.length + ' 条告警' : '暂无告警记录。';
   } catch {
-    if (selected === room.value) status.textContent = '读取告警记录失败';
+    if (currentRequest !== request) return;
+    status.classList.add('error');
+    status.textContent = '读取告警记录失败，请刷新重试。';
+  } finally {
+    if (currentRequest === request) {
+      currentRequest = undefined;
+      refreshButton.disabled = false;
+    }
   }
 }
 
 room.addEventListener('change', refresh);
-document.querySelector('#refresh').addEventListener('click', refresh);
-await refresh();
+refreshButton.addEventListener('click', refresh);
+void refresh();
 </script>
+</body>
 </html>
