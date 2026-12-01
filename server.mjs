@@ -2,12 +2,13 @@ import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createCollector, rooms, scenarios } from './backend/collect.mjs';
 import { createRules } from './backend/rules.mjs';
-import { createDingTalkNotifier, createDispatcher } from './backend/dispatch.mjs';
+import { createEmailNotifier, createDispatcher } from './backend/dispatch.mjs';
 import { openStore } from './db/store.mjs';
 
-const notify = createDingTalkNotifier({
-  webhook: process.env.DINGTALK_WEBHOOK,
-  secret: process.env.DINGTALK_SECRET,
+const notify = createEmailNotifier({
+  apiKey: process.env.RESEND_API_KEY,
+  from: process.env.ALERT_EMAIL_FROM,
+  to: process.env.ALERT_EMAIL_TO,
 });
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true });
 const store = openStore(new URL('./data/monitor.sqlite', import.meta.url));

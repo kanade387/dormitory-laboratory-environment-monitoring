@@ -1,54 +1,42 @@
-import { createHmac } from 'node:crypto';
-
 const reasonLabels = new Map([
   ['smoke', '检测到烟雾'],
   ['high_temperature', '高温'],
   ['heat_and_humidity', '高温高湿'],
 ]);
 
-export function createDingTalkNotifier({ webhook, secret, send = fetch, now = Date.now }) {
-  if (!webhook && !secret) return undefined;
-
-  let endpoint;
-  try {
-    endpoint = new URL(webhook);
-  } catch {
-    throw new Error('请配置有效的 DINGTALK_WEBHOOK');
+export function createEmailNotifier({ apiKey, from, to, send = fetch }) {
+  if (!apiKey && !from && !to) return undefined;
+  if (!apiKey || !from || !to) {
+    throw new Error('邮件通知需要同时配置 RESEND_API_KEY、ALERT_EMAIL_FROM 和 ALERT_EMAIL_TO');
   }
-  if (endpoint.origin !== 'https://oapi.dingtalk.com' ||
-      endpoint.pathname !== '/robot/send' ||
-      endpoint.username || endpoint.password ||
-      !endpoint.searchParams.get('access_token')) {
-    throw new Error('DINGTALK_WEBHOOK 必须是钉钉自定义机器人的 HTTPS 地址');
-  }
-  if (!secret) throw new Error('请配置钉钉机器人的 DINGTALK_SECRET');
 
   return async function notify(alert) {
-    const url = new URL(endpoint);
-    const timestamp = String(now());
-    const signature = createHmac('sha256', secret)
-      .update(timestamp + '\n' + secret)
-      .digest('base64');
-    url.searchParams.set('timestamp', timestamp);
-    url.searchParams.set('sign', signature);
-
     const reasons = alert.reasons.map(reason => reasonLabels.get(reason) ?? reason);
-    const content = [
-      '环境卫士告警 #' + alert.id,
+    const text = [
       '监测点：' + alert.room,
       '触发时间（UTC）：' + alert.triggeredAt,
       '告警原因：' + reasons.join('、'),
     ].join('\n');
-    const response = await send(url, {
+    const response = await send('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ msgtype: 'text', text: { content } }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + apiKey,
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: '环境卫士告警 #' + alert.id,
+        text,
+      }),
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) throw new Error('钉钉 HTTP 请求失败');
+    if (!response.ok) throw new Error('邮件 API 请求失败');
     const result = await response.json();
-    if (result?.errcode !== 0) throw new Error('钉钉机器人拒绝消息');
+    if (typeof result?.id !== 'string' || !result.id) {
+      throw new Error('邮件 API 未返回消息编号');
+    }
   };
 }
 
