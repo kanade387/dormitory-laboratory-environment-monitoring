@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>告警记录 · 环境卫士</title>
+<style>
+body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; font: 16px system-ui; color: #183647; background: #f4f8fa; }
+nav { display: flex; gap: 1rem; }
+table { width: 100%; border-collapse: collapse; background: white; }
+th, td { text-align: left; padding: .65rem; border-bottom: 1px solid #dce5eb; }
+.scroll { overflow-x: auto; }
+</style>
+<nav><a href="/">实时监控</a><a href="/alerts">告警记录</a></nav>
+<h1>告警记录</h1>
+<label>监测点 <select id="room"><option value="">全部</option><option value="dorm-101">宿舍 101</option><option value="lab-201">实验室 201</option></select></label>
+<button id="refresh">刷新</button>
+<div class="scroll"><table><thead><tr><th>监测点</th><th>触发时间</th><th>原因</th><th>通知结果</th><th>联动结果</th></tr></thead><tbody id="items"></tbody></table></div>
+<p id="status" role="status"></p>
+<script type="module">
+const status = document.querySelector('#status');
+const items = document.querySelector('#items');
+
+function render(rows) {
+  items.replaceChildren();
+  for (const values of rows) {
+    const row = items.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error('请求失败');
+  return response.json();
+}
+const room = document.querySelector('#room');
+const reasons = { smoke: '检测到烟雾', high_temperature: '高温', heat_and_humidity: '高温高湿' };
+const states = { pending: '待处理', simulated: '已模拟', sent: '已发送', failed: '失败' };
+
+async function refresh() {
+  const selected = room.value;
+  try {
+    const query = selected ? '?' + new URLSearchParams({ room: selected }) : '';
+    const { items: alerts } = await request('/api/alerts' + query);
+    if (selected !== room.value) return;
+    render(alerts.map(alert => [
+      alert.room, new Date(alert.triggeredAt).toLocaleString(),
+      alert.reasons.map(reason => reasons[reason] ?? reason).join('、'),
+      states[alert.notificationStatus] ?? alert.notificationStatus,
+      states[alert.actionStatus] ?? alert.actionStatus,
+    ]));
+    status.textContent = alerts.length ? '' : '暂无告警';
+  } catch {
+    if (selected === room.value) status.textContent = '读取告警记录失败';
+  }
+}
+
+room.addEventListener('change', refresh);
+document.querySelector('#refresh').addEventListener('click', refresh);
+await refresh();
+</script>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实时监控 · 环境卫士</title>
+<style>
+body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; font: 16px system-ui; color: #183647; background: #f4f8fa; }
+nav { display: flex; gap: 1rem; }
+table { width: 100%; border-collapse: collapse; background: white; }
+th, td { text-align: left; padding: .65rem; border-bottom: 1px solid #dce5eb; }
+.scroll { overflow-x: auto; }
+</style>
+<nav><a href="/">实时监控</a><a href="/alerts">告警记录</a></nav>
+<h1>实时监控</h1>
+<form id="demo">
+<label>监测点 <select name="room"><option value="dorm-101">宿舍 101</option><option value="lab-201">实验室 201</option></select></label>
+<label>模拟场景 <select name="scenario"><option value="normal">正常</option><option value="smoke">烟雾</option><option value="combined">高温高湿</option></select></label>
+<button>应用</button>
+</form>
+<div class="scroll"><table><thead><tr><th>监测点</th><th>温度</th><th>湿度</th><th>烟雾</th><th>采样时间</th></tr></thead><tbody id="items"></tbody></table></div>
+<p id="status" role="status"></p>
+<script type="module">
+const status = document.querySelector('#status');
+const items = document.querySelector('#items');
+
+function render(rows) {
+  items.replaceChildren();
+  for (const values of rows) {
+    const row = items.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error('请求失败');
+  return response.json();
+}
+const form = document.querySelector('#demo');
+
+async function refresh() {
+  try {
+    const { items: readings } = await request('/api/readings/latest');
+    render(readings.map(reading => [
+      reading.room, reading.temperatureC + ' °C', reading.humidityPercent + ' %',
+      reading.smoke ? '检测到烟雾' : '正常', new Date(reading.sampledAt).toLocaleString(),
+    ]));
+    status.textContent = readings.length ? '' : '暂无数据';
+  } catch {
+    status.textContent = '读取监测数据失败';
+  }
+}
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await request('/api/demo/scenario?' + new URLSearchParams(new FormData(form)), { method: 'POST' });
+    await refresh();
+  } catch {
+    status.textContent = '切换场景失败';
+  }
+});
+
+await refresh();
+setInterval(refresh, 5000);
+</script>
+</html>
