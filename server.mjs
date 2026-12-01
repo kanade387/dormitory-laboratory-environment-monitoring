@@ -2,12 +2,17 @@ import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createCollector, rooms, scenarios } from './backend/collect.mjs';
 import { createRules } from './backend/rules.mjs';
-import { createDispatcher } from './backend/dispatch.mjs';
+import { createEmailNotifier, createDispatcher } from './backend/dispatch.mjs';
 import { openStore } from './db/store.mjs';
 
+const notify = createEmailNotifier({
+  apiKey: process.env.RESEND_API_KEY,
+  from: process.env.ALERT_EMAIL_FROM,
+  to: process.env.ALERT_EMAIL_TO,
+});
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true });
 const store = openStore(new URL('./data/monitor.sqlite', import.meta.url));
-const collector = createCollector(store, createRules(), createDispatcher(store));
+const collector = createCollector(store, createRules(), createDispatcher(store, notify));
 const pages = new Map([
   ['/', 'monitor.html'],
   ['/alerts', 'alerts.html'],
@@ -45,6 +50,7 @@ createServer((request, response) => {
       if (room !== null && !rooms.includes(room)) {
         return json(response, 400, { error: 'Unknown room' });
       }
+      response.setHeader('Cache-Control', 'no-store');
       return json(response, 200, { items: store.listAlerts(room) });
     }
     if (request.method === 'POST' && pathname === '/api/demo/scenario') {
