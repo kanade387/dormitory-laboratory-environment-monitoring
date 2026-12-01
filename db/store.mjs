@@ -3,9 +3,14 @@ import { DatabaseSync } from 'node:sqlite';
 
 export function openStore(path) {
   const db = new DatabaseSync(path);
-  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  try {
+    db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 
-  return {
+  const store = {
     close: () => db.close(),
     saveReading(reading) {
       db.prepare(`INSERT INTO sensor_readings
@@ -38,5 +43,31 @@ export function openStore(path) {
         : db.prepare(`SELECT ${fields} FROM alerts ORDER BY id DESC LIMIT 50`).all();
       return rows.map(row => ({ ...row, reasons: JSON.parse(row.reasons) }));
     },
+    seedIfEmpty(readings, alerts) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const { has_data: hasData } = db.prepare(`
+          SELECT EXISTS (SELECT 1 FROM sensor_readings)
+              OR EXISTS (SELECT 1 FROM alerts) AS has_data
+        `).get();
+
+        if (hasData) {
+          db.exec('COMMIT');
+          return false;
+        }
+
+        for (const reading of readings) store.saveReading(reading);
+        for (const alert of alerts) {
+          const id = store.saveAlert(alert);
+          store.finishAlert(id, alert.notificationStatus, alert.actionStatus);
+        }
+        db.exec('COMMIT');
+        return true;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
   };
+  return store;
 }
