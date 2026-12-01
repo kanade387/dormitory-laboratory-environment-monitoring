@@ -1,28 +1,39 @@
-export const rooms = ['dorm-101', 'lab-201'];
-export const scenarios = ['normal', 'smoke', 'combined'];
+export const rooms = Object.freeze(['dorm-101', 'lab-201']);
+const profiles = new Map([
+  ['normal', { temperatureC: 25, humidityPercent: 55, smoke: false }],
+  ['smoke', { temperatureC: 25, humidityPercent: 55, smoke: true }],
+  ['combined', { temperatureC: 38, humidityPercent: 83, smoke: false }],
+]);
+export const scenarios = Object.freeze([...profiles.keys()]);
 
 export function sample(room, scenario, now = new Date()) {
-  return {
-    room,
-    sampledAt: now.toISOString(),
-    temperatureC: scenario === 'combined' ? 38 : 25,
-    humidityPercent: scenario === 'combined' ? 83 : 55,
-    smoke: scenario === 'smoke',
-  };
+  const profile = profiles.get(scenario);
+  if (!profile) throw new RangeError('Unknown scenario');
+  return { room, sampledAt: now.toISOString(), ...profile };
 }
 
 export function createCollector(store, rules, dispatch) {
   const selected = new Map();
+
+  function collect(room, scenario, now) {
+    const reading = sample(room, scenario, now);
+    store.saveReading(reading);
+    const alert = rules.evaluate(reading);
+    if (alert) dispatch(alert);
+  }
+
   return {
-    select(room, scenario) {
+    applyScenario(room, scenario) {
+      if (!rooms.includes(room) || !profiles.has(scenario)) {
+        throw new RangeError('Unknown room or scenario');
+      }
+      collect(room, scenario, new Date());
       selected.set(room, scenario);
     },
     tick() {
+      const now = new Date();
       for (const room of rooms) {
-        const reading = sample(room, selected.get(room) ?? 'normal');
-        store.saveReading(reading);
-        const alert = rules.evaluate(reading);
-        if (alert) dispatch(alert);
+        collect(room, selected.get(room) ?? 'normal', now);
       }
     },
   };

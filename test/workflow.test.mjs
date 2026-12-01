@@ -15,8 +15,7 @@ test('采集、组合规则、重复告警抑制和恢复后重新告警', t => 
   assert.equal(store.latestReadings().length, 2);
   assert.equal(store.listAlerts().length, 0);
 
-  collector.select(room, 'combined');
-  collector.tick();
+  collector.applyScenario(room, 'combined');
   assert.equal(store.latestReadings().find(reading => reading.room === room).temperatureC, 38);
   collector.tick();
   assert.equal(store.listAlerts(room).length, 1);
@@ -24,10 +23,34 @@ test('采集、组合规则、重复告警抑制和恢复后重新告警', t => 
   assert.equal(store.listAlerts(room)[0].notificationStatus, 'simulated');
   assert.equal(store.listAlerts('dorm-101').length, 0);
 
-  collector.select(room, 'normal');
-  collector.tick();
-  collector.select(room, 'smoke');
-  collector.tick();
+  collector.applyScenario(room, 'normal');
+  collector.applyScenario(room, 'smoke');
   assert.equal(store.listAlerts(room).length, 2);
   assert.deepEqual(store.listAlerts(room)[0].reasons, ['smoke']);
+});
+
+test('scenario changes sample only the selected room and persist across ticks', t => {
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const writtenRooms = [];
+  const collector = createCollector({
+    saveReading(reading) {
+      writtenRooms.push(reading.room);
+      store.saveReading(reading);
+    },
+  }, createRules(), createDispatcher(store));
+  collector.tick();
+  const [dorm, lab] = store.latestReadings();
+  assert.equal(dorm.sampledAt, lab.sampledAt);
+
+  collector.applyScenario('lab-201', 'smoke');
+  assert.deepEqual(writtenRooms, ['dorm-101', 'lab-201', 'lab-201']);
+  const [latestDorm, latestLab] = store.latestReadings();
+  assert.deepEqual(latestDorm, dorm);
+  assert.equal(latestLab.smoke, true);
+  assert.throws(() => collector.applyScenario('lab-201', 'unknown'), RangeError);
+  assert.throws(() => collector.applyScenario('unknown', 'smoke'), RangeError);
+  collector.tick();
+  assert.deepEqual(store.latestReadings().map(reading => reading.smoke), [false, true]);
+  assert.equal(store.listAlerts('lab-201').length, 1);
 });

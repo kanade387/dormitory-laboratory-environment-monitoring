@@ -19,7 +19,13 @@ function json(response, status, data) {
 }
 
 collector.tick();
-setInterval(() => collector.tick(), 5000);
+setInterval(() => {
+  try {
+    collector.tick();
+  } catch (error) {
+    console.error('Scheduled collection failed:', error);
+  }
+}, 5000);
 
 createServer((request, response) => {
   try {
@@ -31,6 +37,7 @@ createServer((request, response) => {
       return;
     }
     if (request.method === 'GET' && pathname === '/api/readings/latest') {
+      response.setHeader('Cache-Control', 'no-store');
       return json(response, 200, { items: store.latestReadings() });
     }
     if (request.method === 'GET' && pathname === '/api/alerts') {
@@ -46,8 +53,7 @@ createServer((request, response) => {
       if (!rooms.includes(room) || !scenarios.includes(scenario)) {
         return json(response, 400, { error: 'Unknown room or scenario' });
       }
-      collector.select(room, scenario);
-      collector.tick();
+      collector.applyScenario(room, scenario);
       return json(response, 200, { room, scenario });
     }
     return json(response, 404, { error: 'Not found' });
