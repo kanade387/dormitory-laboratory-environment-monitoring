@@ -1,67 +1,190 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#102b36">
 <title>实时监控 · 环境卫士</title>
 <style>
-body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; font: 16px system-ui; color: #183647; background: #f4f8fa; }
-nav { display: flex; gap: 1rem; }
-table { width: 100%; border-collapse: collapse; background: white; }
-th, td { text-align: left; padding: .65rem; border-bottom: 1px solid #dce5eb; }
-.scroll { overflow-x: auto; }
+:root { color-scheme: light; font: 16px/1.55 "Microsoft YaHei", system-ui, sans-serif; color: #102b36; background: #edf3f2; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #102b36; color: #fff; }
+.shell { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+header .shell, .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+header .shell { padding-block: 1rem; }
+.brand { font-weight: 750; letter-spacing: .08em; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+nav a { color: #d5e6e5; padding: .45rem .8rem; border-radius: .5rem; text-decoration: none; }
+nav a[aria-current], nav a:hover { background: #244650; color: white; }
+main { padding-block: 2rem 3rem; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.8rem, 6vw, 2.65rem); }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.3rem; }
+.muted { color: #465f66; }
+section { margin-top: 1.5rem; }
+#status { min-height: 1.6em; margin: .6rem 0 1rem; }
+.error { color: #a32726; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 1rem; }
+.card, .panel { background: #fff; border: 1px solid #cbdad8; border-radius: .85rem; padding: 1.15rem; }
+.card { border-top: 4px solid #147665; }
+.card[data-smoke="true"] { border-top-color: #b53633; }
+.card-head { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.badge { padding: .2rem .65rem; color: #126252; background: #e2f2ed; border-radius: 1rem; font-size: .88rem; font-weight: 700; }
+[data-smoke="true"] .badge { background: #fce8e5; color: #9d2827; }
+dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; }
+dl div { padding: .75rem; border-radius: .5rem; background: #f0f5f4; }
+dt, .timestamp { font-size: .875rem; color: #465f66; }
+dd { margin: .2rem 0 0; font-size: 1.3rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .9rem; }
+label { display: grid; gap: .25rem; font-weight: 650; }
+select, button { min-height: 2.75rem; padding: .5rem .8rem; font: inherit; border-radius: .5rem; border: 1px solid #9eb7b4; }
+select { background: white; color: inherit; }
+button { cursor: pointer; background: #096455; border-color: #096455; color: white; }
+button.secondary { background: white; border-color: #9eb7b4; color: #174c43; }
+button:disabled, select:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #368e7b; outline-offset: 3px; }
+#demo-status { margin-top: .65rem; }
+#demo-status:empty { margin: 0; }
 </style>
-<nav><a href="/">实时监控</a><a href="/alerts">告警记录</a></nav>
-<h1>实时监控</h1>
-<form id="demo">
-<label>监测点 <select name="room"><option value="dorm-101">宿舍 101</option><option value="lab-201">实验室 201</option></select></label>
-<label>模拟场景 <select name="scenario"><option value="normal">正常</option><option value="smoke">烟雾</option><option value="combined">高温高湿</option></select></label>
-<button>应用</button>
-</form>
-<div class="scroll"><table><thead><tr><th>监测点</th><th>温度</th><th>湿度</th><th>烟雾</th><th>采样时间</th></tr></thead><tbody id="items"></tbody></table></div>
-<p id="status" role="status"></p>
+</head>
+<body>
+<header>
+  <div class="shell">
+    <span class="brand">环境卫士</span>
+    <nav aria-label="主导航"><a href="/" aria-current="page">实时监控</a><a href="/alerts">告警记录</a></nav>
+  </div>
+</header>
+<main class="shell">
+  <h1>实时监控</h1>
+  <p class="muted">宿舍与实验室环境读数 · 每 5 秒刷新</p>
+  <section aria-labelledby="rooms-title">
+    <div class="section-heading">
+      <h2 id="rooms-title">监测点</h2>
+      <button id="refresh" class="secondary" type="button">立即刷新</button>
+    </div>
+    <p id="status" class="muted" role="status">正在加载监测数据…</p>
+    <div id="cards" class="cards"></div>
+  </section>
+  <section class="panel" aria-labelledby="demo-title">
+    <h2 id="demo-title">模拟场景</h2>
+    <form id="demo">
+      <label>监测点 <select name="room"><option value="dorm-101">宿舍 101</option><option value="lab-201">实验室 201</option></select></label>
+      <label>场景 <select name="scenario"><option value="normal">正常</option><option value="smoke">烟雾</option><option value="combined">高温高湿</option></select></label>
+      <button type="submit">应用场景</button>
+    </form>
+    <p id="demo-status" role="status"></p>
+  </section>
+</main>
+<template id="room-card">
+  <article class="card">
+    <div class="card-head"><h3></h3><span class="badge"></span></div>
+    <dl>
+      <div><dt>温度</dt><dd data-value="temperature"></dd></div>
+      <div><dt>湿度</dt><dd data-value="humidity"></dd></div>
+    </dl>
+    <p class="timestamp">采样时间 <time></time></p>
+  </article>
+</template>
 <script type="module">
 const status = document.querySelector('#status');
-const items = document.querySelector('#items');
+const cards = document.querySelector('#cards');
+const cardTemplate = document.querySelector('#room-card');
+const refreshButton = document.querySelector('#refresh');
+const form = document.querySelector('#demo');
+const demoStatus = document.querySelector('#demo-status');
+const roomNames = new Map([['dorm-101', '宿舍 101'], ['lab-201', '实验室 201']]);
+const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
+const clock = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium', hour12: false });
+let pendingRead;
+let switching = false;
 
-function render(rows) {
-  items.replaceChildren();
-  for (const values of rows) {
-    const row = items.insertRow();
-    for (const value of values) row.insertCell().textContent = value;
-  }
+function setMessage(element, message, failed = false) {
+  element.textContent = message;
+  element.classList.toggle('error', failed);
 }
 
-async function request(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) throw new Error('请求失败');
+async function request(url, method = 'GET') {
+  const response = await fetch(url, { method, cache: 'no-store', signal: AbortSignal.timeout(7000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
-const form = document.querySelector('#demo');
 
-async function refresh() {
+function render(readings) {
+  const roomCards = readings.map(reading => {
+    const card = cardTemplate.content.firstElementChild.cloneNode(true);
+    card.dataset.smoke = String(reading.smoke);
+    card.querySelector('h3').textContent = roomNames.get(reading.room) ?? reading.room;
+    card.querySelector('.badge').textContent = reading.smoke ? '检测到烟雾' : '未检测到烟雾';
+    card.querySelector('[data-value="temperature"]').textContent = number.format(reading.temperatureC) + ' °C';
+    card.querySelector('[data-value="humidity"]').textContent = number.format(reading.humidityPercent) + ' %';
+    const time = card.querySelector('time');
+    time.dateTime = reading.sampledAt;
+    time.textContent = clock.format(new Date(reading.sampledAt));
+    return card;
+  });
+  cards.replaceChildren(...roomCards);
+}
+
+async function loadReadings() {
   try {
-    const { items: readings } = await request('/api/readings/latest');
-    render(readings.map(reading => [
-      reading.room, reading.temperatureC + ' °C', reading.humidityPercent + ' %',
-      reading.smoke ? '检测到烟雾' : '正常', new Date(reading.sampledAt).toLocaleString(),
-    ]));
-    status.textContent = readings.length ? '' : '暂无数据';
+    const { items } = await request('/api/readings/latest');
+    render(items);
+    setMessage(status, items.length ? '最近刷新 ' + clock.format(new Date()) : '暂无监测数据。');
+    return true;
   } catch {
-    status.textContent = '读取监测数据失败';
+    const message = cards.childElementCount
+      ? '刷新失败，仍显示上次成功读取的数据。'
+      : '读取监测数据失败，请重试。';
+    setMessage(status, message, true);
+    return false;
   }
 }
+
+function refresh() {
+  if (pendingRead) return pendingRead;
+  refreshButton.disabled = true;
+  pendingRead = loadReadings().finally(() => {
+    pendingRead = undefined;
+    refreshButton.disabled = switching;
+  });
+  return pendingRead;
+}
+
+refreshButton.addEventListener('click', () => {
+  if (!switching) void refresh();
+});
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  if (switching) return;
+
+  const query = new URLSearchParams(new FormData(form));
+  const controls = form.querySelectorAll('button, select');
+  switching = true;
+  refreshButton.disabled = true;
+  for (const control of controls) control.disabled = true;
+  setMessage(demoStatus, '正在切换场景…');
+
   try {
-    await request('/api/demo/scenario?' + new URLSearchParams(new FormData(form)), { method: 'POST' });
-    await refresh();
+    await pendingRead;
+    await request('/api/demo/scenario?' + query, 'POST');
+    const updated = await refresh();
+    setMessage(demoStatus, updated ? '场景已应用，监测数据已刷新。' : '场景已应用，监测数据暂未刷新。', !updated);
   } catch {
-    status.textContent = '切换场景失败';
+    setMessage(demoStatus, '切换场景失败，请重试。', true);
+  } finally {
+    switching = false;
+    refreshButton.disabled = false;
+    for (const control of controls) control.disabled = false;
   }
 });
 
-await refresh();
-setInterval(refresh, 5000);
+void refresh();
+setInterval(() => {
+  if (!switching) void refresh();
+}, 5000);
 </script>
+</body>
 </html>
