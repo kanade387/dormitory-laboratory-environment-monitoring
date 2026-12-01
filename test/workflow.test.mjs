@@ -54,3 +54,43 @@ test('scenario changes sample only the selected room and persist across ticks', 
   assert.deepEqual(store.latestReadings().map(reading => reading.smoke), [false, true]);
   assert.equal(store.listAlerts('lab-201').length, 1);
 });
+
+test('retries the same abnormal scenario after an alert insert fails', t => {
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const saveAlert = store.saveAlert;
+  const rejectedInsert = t.mock.method(store, 'saveAlert', alert =>
+    saveAlert({ ...alert, room: null }));
+  const collector = createCollector(store, createRules(), createDispatcher(store));
+  const room = 'lab-201';
+  collector.tick();
+
+  assert.throws(() => collector.applyScenario(room, 'smoke'), /NOT NULL constraint failed/);
+  assert.equal(store.latestReadings().find(reading => reading.room === room).smoke, true);
+  assert.deepEqual(store.listAlerts(room), []);
+
+  rejectedInsert.mock.restore();
+  collector.applyScenario(room, 'smoke');
+  collector.tick();
+  assert.deepEqual(store.listAlerts(room).map(alert => alert.reasons), [['smoke']]);
+});
+
+test('a status update failure does not duplicate an already persisted alert', t => {
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const finishAlert = t.mock.method(store, 'finishAlert', () => {
+    throw new Error('Cannot update notification status');
+  });
+  const logError = t.mock.method(console, 'error', () => {});
+  const collector = createCollector(store, createRules(), createDispatcher(store));
+  const room = 'lab-201';
+
+  collector.applyScenario(room, 'smoke');
+  assert.equal(store.listAlerts(room)[0].notificationStatus, 'pending');
+  assert.equal(logError.mock.callCount(), 1);
+  finishAlert.mock.restore();
+
+  collector.applyScenario(room, 'smoke');
+  collector.tick();
+  assert.equal(store.listAlerts(room).length, 1);
+});
