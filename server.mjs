@@ -2,12 +2,16 @@ import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createCollector, rooms, scenarios } from './backend/collect.mjs';
 import { createRules } from './backend/rules.mjs';
-import { createDispatcher } from './backend/dispatch.mjs';
+import { createDingTalkNotifier, createDispatcher } from './backend/dispatch.mjs';
 import { openStore } from './db/store.mjs';
 
+const notify = createDingTalkNotifier({
+  webhook: process.env.DINGTALK_WEBHOOK,
+  secret: process.env.DINGTALK_SECRET,
+});
 mkdirSync(new URL('./data/', import.meta.url), { recursive: true });
 const store = openStore(new URL('./data/monitor.sqlite', import.meta.url));
-const collector = createCollector(store, createRules(), createDispatcher(store));
+const collector = createCollector(store, createRules(), createDispatcher(store, notify));
 const pages = new Map([
   ['/', 'monitor.html'],
   ['/alerts', 'alerts.html'],
@@ -38,6 +42,7 @@ createServer((request, response) => {
       if (room !== null && !rooms.includes(room)) {
         return json(response, 400, { error: 'Unknown room' });
       }
+      response.setHeader('Cache-Control', 'no-store');
       return json(response, 200, { items: store.listAlerts(room) });
     }
     if (request.method === 'POST' && pathname === '/api/demo/scenario') {
